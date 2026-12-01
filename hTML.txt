@@ -1,0 +1,664 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Sistema de Seguridad IA</title>
+
+    <!-- TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+
+    <!-- Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #111;
+            color: white;
+            margin: 0;
+            padding: 30px;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+        }
+
+        p {
+            color: #bbb;
+        }
+
+        button {
+            font-size: 18px;
+            padding: 12px 20px;
+            margin: 10px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        #btnMicrobit {
+            background: #2196f3;
+            color: white;
+        }
+
+        #btnIA {
+            background: #4caf50;
+            color: white;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        #camara {
+            margin-top: 20px;
+        }
+
+        #camara canvas {
+            border-radius: 12px;
+            border: 4px solid white;
+        }
+
+        #resultado {
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 25px;
+        }
+
+        #estado {
+            font-size: 22px;
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 10px;
+            display: inline-block;
+            min-width: 300px;
+        }
+
+        .esperando {
+            background: #555;
+        }
+
+        .seguro {
+            background: #168c3a;
+        }
+
+        .peligro {
+            background: #c62828;
+        }
+
+        .nada {
+            background: #333;
+        }
+
+        #conexion {
+            margin-top: 20px;
+            font-size: 18px;
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+    <h1>🔐 Sistema de Seguridad IA</h1>
+
+    <p>
+        Detección inteligente mediante Teachable Machine + micro:bit
+    </p>
+
+
+    <!-- CONECTAR MICRO:BIT -->
+
+    <button id="btnMicrobit" onclick="conectarMicrobit()">
+        🔵 Conectar micro:bit
+    </button>
+
+
+    <!-- INICIAR IA -->
+
+    <button id="btnIA" onclick="iniciarIA()">
+        📷 Iniciar cámara e IA
+    </button>
+
+
+    <!-- ESTADO DE CONEXIÓN -->
+
+    <div id="conexion">
+        🔴 micro:bit desconectado
+    </div>
+
+
+    <!-- CÁMARA -->
+
+    <div id="camara"></div>
+
+
+    <!-- RESULTADO -->
+
+    <div id="resultado">
+        Esperando detección...
+    </div>
+
+
+    <!-- ESTADO DEL SISTEMA -->
+
+    <div id="estado" class="esperando">
+        🟡 Sistema esperando...
+    </div>
+
+
+<script>
+
+
+/* =========================================================
+   URL DEL MODELO TEACHABLE MACHINE
+   ========================================================= */
+
+const URL_MODELO =
+    "https://teachablemachine.withgoogle.com/models/HrLqmv5-u/";
+
+
+/* =========================================================
+   VARIABLES
+   ========================================================= */
+
+let modelo;
+
+let webcam;
+
+let puerto = null;
+
+let escritor = null;
+
+
+// Guarda el último estado enviado.
+// Evita enviar el mismo comando constantemente.
+
+let ultimoEstado = "";
+
+
+/* =========================================================
+   CONECTAR MICRO:BIT
+   ========================================================= */
+
+async function conectarMicrobit() {
+
+    if (!("serial" in navigator)) {
+
+        alert(
+            "❌ Tu navegador no soporta Web Serial.\n\n" +
+            "Utiliza Google Chrome o Microsoft Edge."
+        );
+
+        return;
+    }
+
+
+    try {
+
+        puerto =
+            await navigator.serial.requestPort();
+
+
+        await puerto.open({
+            baudRate: 115200
+        });
+
+
+        escritor =
+            puerto.writable.getWriter();
+
+
+        document.getElementById(
+            "conexion"
+        ).innerHTML =
+            "🟢 micro:bit conectado";
+
+
+        console.log(
+            "✅ micro:bit conectado"
+        );
+
+
+    } catch (error) {
+
+        console.error(error);
+
+
+        document.getElementById(
+            "conexion"
+        ).innerHTML =
+            "🔴 micro:bit desconectado";
+
+
+        alert(
+            "❌ No se pudo conectar el micro:bit."
+        );
+    }
+
+}
+
+
+/* =========================================================
+   ENVIAR COMANDO AL MICRO:BIT
+   ========================================================= */
+
+async function enviarMicrobit(comando) {
+
+    if (!escritor) {
+
+        console.log(
+            "⚠️ micro:bit no conectado."
+        );
+
+        return;
+    }
+
+
+    try {
+
+        const datos =
+            new TextEncoder().encode(
+                comando + "\n"
+            );
+
+
+        await escritor.write(datos);
+
+
+        console.log(
+            "📡 Enviado al micro:bit:",
+            comando
+        );
+
+
+    } catch (error) {
+
+        console.error(
+            "❌ Error enviando comando:",
+            error
+        );
+    }
+
+}
+
+
+/* =========================================================
+   CAMBIAR ESTADO
+   ========================================================= */
+
+async function cambiarEstado(nuevoEstado) {
+
+
+    // Si no cambió el estado,
+    // no enviamos otro comando.
+
+    if (nuevoEstado === ultimoEstado) {
+        return;
+    }
+
+
+    ultimoEstado = nuevoEstado;
+
+
+    console.log(
+        "🔄 CAMBIO DE ESTADO:",
+        nuevoEstado
+    );
+
+
+    /* =====================================================
+       ROSTRO HUMANO
+       ===================================================== */
+
+    if (nuevoEstado === "CONOCIDO") {
+
+        document.getElementById(
+            "estado"
+        ).innerHTML =
+            "😊 ROSTRO HUMANO DETECTADO";
+
+
+        document.getElementById(
+            "estado"
+        ).className =
+            "seguro";
+
+
+        // K = rostro humano
+
+        await enviarMicrobit("K");
+
+        return;
+    }
+
+
+    /* =====================================================
+       SOSPECHOSO
+       ===================================================== */
+
+    if (nuevoEstado === "SOSPECHOSO") {
+
+        document.getElementById(
+            "estado"
+        ).innerHTML =
+            "🚨 ¡SOSPECHOSO DETECTADO!";
+
+
+        document.getElementById(
+            "estado"
+        ).className =
+            "peligro";
+
+
+        // S = sospechoso
+
+        await enviarMicrobit("S");
+
+        return;
+    }
+
+
+    /* =====================================================
+       NADA
+       ===================================================== */
+
+    if (nuevoEstado === "NINGUNO") {
+
+        document.getElementById(
+            "estado"
+        ).innerHTML =
+            "😊 ESPACIO DE CLASE / NADA";
+
+
+        document.getElementById(
+            "estado"
+        ).className =
+            "nada";
+
+
+        // N = nada
+
+        await enviarMicrobit("N");
+
+        return;
+    }
+
+}
+
+
+/* =========================================================
+   INICIAR IA
+   ========================================================= */
+
+async function iniciarIA() {
+
+    try {
+
+        console.log(
+            "🧠 Cargando modelo..."
+        );
+
+
+        const URL_MODELO_JSON =
+            URL_MODELO + "model.json";
+
+
+        const URL_METADATA =
+            URL_MODELO + "metadata.json";
+
+
+        modelo =
+            await tmImage.load(
+                URL_MODELO_JSON,
+                URL_METADATA
+            );
+
+
+        console.log(
+            "✅ Modelo cargado."
+        );
+
+
+        /* -------------------------------------------------
+           CREAR CÁMARA
+           ------------------------------------------------- */
+
+        webcam =
+            new tmImage.Webcam(
+                400,
+                400,
+                true
+            );
+
+
+        await webcam.setup();
+
+
+        await webcam.play();
+
+
+        document
+            .getElementById("camara")
+            .appendChild(
+                webcam.canvas
+            );
+
+
+        window.requestAnimationFrame(
+            actualizar
+        );
+
+
+    } catch (error) {
+
+        console.error(error);
+
+
+        alert(
+            "❌ No se pudo iniciar la cámara o cargar el modelo."
+        );
+    }
+
+}
+
+
+/* =========================================================
+   ACTUALIZAR
+   ========================================================= */
+
+async function actualizar() {
+
+    webcam.update();
+
+    await analizar();
+
+    window.requestAnimationFrame(
+        actualizar
+    );
+
+}
+
+
+/* =========================================================
+   ANALIZAR
+   ========================================================= */
+
+async function analizar() {
+
+
+    const predicciones =
+        await modelo.predict(
+            webcam.canvas
+        );
+
+
+    let mejorClase = "";
+
+    let mejorProbabilidad = 0;
+
+
+    /* -----------------------------------------------------
+       ENCONTRAR LA CLASE MÁS PROBABLE
+       ----------------------------------------------------- */
+
+    for (
+        let i = 0;
+        i < predicciones.length;
+        i++
+    ) {
+
+        if (
+            predicciones[i].probability >
+            mejorProbabilidad
+        ) {
+
+            mejorProbabilidad =
+                predicciones[i].probability;
+
+
+            mejorClase =
+                predicciones[i].className;
+        }
+
+    }
+
+
+    /* -----------------------------------------------------
+       PORCENTAJE
+       ----------------------------------------------------- */
+
+    const porcentaje =
+        Math.round(
+            mejorProbabilidad * 100
+        );
+
+
+    document.getElementById(
+        "resultado"
+    ).innerHTML =
+
+        mejorClase +
+        " — " +
+        porcentaje +
+        "%";
+
+
+    /* -----------------------------------------------------
+       UMBRAL
+       ----------------------------------------------------- */
+
+    if (
+        mejorProbabilidad < 0.70
+    ) {
+
+        return;
+    }
+
+
+    /* -----------------------------------------------------
+       NORMALIZAR NOMBRE
+       ----------------------------------------------------- */
+
+    const clase =
+        mejorClase
+            .toLowerCase()
+            .trim();
+
+
+    /* =====================================================
+       SOSPECHOSOS Y LADRONES
+       ===================================================== */
+
+    if (
+        clase.includes("sospechosos") ||
+        clase.includes("ladrones")
+    ) {
+
+        await cambiarEstado(
+            "SOSPECHOSO"
+        );
+
+        return;
+    }
+
+
+    /* =====================================================
+       ROSTROS HUMANOS
+       ===================================================== */
+
+    if (
+        clase.includes("rostros humanos")
+    ) {
+
+        await cambiarEstado(
+            "CONOCIDO"
+        );
+
+        return;
+    }
+
+
+    /* =====================================================
+       ESPACIO DE CLASE / NADA
+       ===================================================== */
+
+    if (
+        clase.includes("espacio de clase") ||
+        clase.includes("nada")
+    ) {
+
+        await cambiarEstado(
+            "NINGUNO"
+        );
+
+        return;
+    }
+
+}
+
+
+/* =========================================================
+   DETECTAR DESCONEXIÓN
+   ========================================================= */
+
+if ("serial" in navigator) {
+
+    navigator.serial.addEventListener(
+        "disconnect",
+        function() {
+
+            console.log(
+                "🔴 micro:bit desconectado"
+            );
+
+
+            document.getElementById(
+                "conexion"
+            ).innerHTML =
+                "🔴 micro:bit desconectado";
+
+
+            escritor = null;
+
+            puerto = null;
+
+        }
+    );
+
+}
+
+</script>
+
+</body>
+
+</html>
+```

@@ -1,0 +1,31 @@
+let alarma = false
+
+serial.onDataReceived(serial.delimiters(Delimiters.NewLine), function () {
+    let dato = serial.readUntil(serial.delimiters(Delimiters.NewLine))
+
+    if (dato == "S") {
+        alarma = true
+        basic.showIcon(IconNames.No)
+    }
+
+    if (dato == "K") {
+        alarma = false
+        music.stopAllSounds()
+        basic.showIcon(IconNames.Happy)
+    }
+
+    if (dato == "N") {
+        alarma = false
+        music.stopAllSounds()
+        basic.showIcon(IconNames.Happy)
+    }
+})
+
+basic.forever(function () {
+    if (alarma) {
+        music.playTone(988, music.beat(BeatFraction.Eighth))
+        basic.pause(100)
+    } else {
+        basic.pause(100)
+    }
+})
